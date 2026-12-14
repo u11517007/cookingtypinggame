@@ -1,0 +1,1833 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>指法快餐車：鍵盤大飯店｜盲打料理養成遊戲</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Noto Sans TC', sans-serif;
+      background-color: #FFF8EE;
+      color: #2D241E;
+      user-select: none;
+      overflow-x: hidden;
+    }
+    .font-game { font-family: 'Fredoka', 'Noto Sans TC', sans-serif; }
+    .font-mono-key { font-family: 'JetBrains Mono', monospace; }
+
+    /* 僅新客人首次進場時的動畫 */
+    @keyframes popIn {
+      0% { transform: scale(0.92) translateY(8px); opacity: 0; }
+      100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
+    .animate-pop-in { animation: popIn 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+
+    /* 封面美食漂浮動畫 */
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-8px) rotate(3deg); }
+    }
+    .animate-float { animation: floatSlow 3.2s ease-in-out infinite; }
+    .animate-float-delay { animation: floatSlow 3.6s ease-in-out 1.2s infinite; }
+
+    /* 料理台食材堆疊彈跳 */
+    @keyframes bounceFood {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-6px) scale(1.12); }
+    }
+    .animate-food { animation: bounceFood 0.22s ease-out; }
+
+    /* 狂熱模式（Fever）外框微光 */
+    @keyframes feverGlow {
+      0%, 100% { box-shadow: 0 0 12px rgba(249, 115, 22, 0.35), inset 0 0 8px rgba(249, 115, 22, 0.15); }
+      50% { box-shadow: 0 0 24px rgba(234, 88, 12, 0.65), inset 0 0 14px rgba(234, 88, 12, 0.25); }
+    }
+    .fever-active {
+      animation: feverGlow 1.2s infinite;
+      border-color: #F97316 !important;
+    }
+
+    /* 緊急時間不足紅框樣式（穩定不跳動） */
+    .urgent-customer-card {
+      border-color: #EF4444 !important;
+      background-color: #FEF2F2 !important;
+      box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25), 0 8px 20px rgba(239, 68, 68, 0.18) !important;
+    }
+
+    /* 虛擬鍵盤按鍵立體感 */
+    .key-cap {
+      box-shadow: 0 3px 0 rgba(0,0,0,0.2);
+      transition: background-color 0.1s, color 0.1s, border-color 0.1s;
+    }
+    .key-cap.active-target {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 #D97706;
+      background-color: #FBBF24 !important;
+      color: #1E293B !important;
+      border-color: #D97706 !important;
+    }
+    .key-cap.pressed-ok {
+      transform: translateY(3px);
+      box-shadow: 0 0 0 #16A34A;
+      background-color: #4ADE80 !important;
+      color: #064E3B !important;
+    }
+    .key-cap.pressed-err {
+      transform: translateY(3px);
+      box-shadow: 0 0 0 #DC2626;
+      background-color: #F87171 !important;
+      color: #7F1D1D !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between bg-gradient-to-b from-amber-50 via-orange-50/40 to-amber-100/50">
+
+  <!-- 頂部狀態列 -->
+  <header class="bg-white/90 backdrop-blur-md border-b border-amber-200 px-4 py-2.5 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div onclick="goToCover()" class="flex items-center gap-2.5 cursor-pointer group">
+        <span class="text-3xl group-hover:scale-110 transition-transform">🍔</span>
+        <div>
+          <h1 class="font-game font-bold text-lg md:text-xl text-amber-900 leading-tight">指法快餐車：鍵盤大飯店</h1>
+          <p class="text-xs text-amber-700 font-medium" id="header-stage-subtitle">16 關漸進式盲打料理特訓</p>
+        </div>
+      </div>
+
+      <!-- 營業中數據儀表板 -->
+      <div id="hud-bar" class="hidden flex items-center gap-2.5 md:gap-5">
+        <div class="bg-amber-100/80 border border-amber-300 px-3 py-1 rounded-xl text-center relative">
+          <div class="text-[10px] font-bold text-amber-800 uppercase">本場營業額</div>
+          <div class="font-game font-bold text-lg text-emerald-700" id="hud-money">$0</div>
+          <span id="money-delta-toast" class="hidden absolute -bottom-5 left-1/2 -translate-x-1/2 text-xs font-extrabold whitespace-nowrap px-1.5 py-0.5 rounded shadow-sm"></span>
+        </div>
+        <div class="bg-orange-100/80 border border-orange-300 px-3 py-1 rounded-xl text-center">
+          <div class="text-[10px] font-bold text-orange-800 uppercase">連擊 COMBO</div>
+          <div class="font-game font-bold text-lg text-orange-600" id="hud-combo">0 <span id="fever-badge" class="hidden text-xs bg-red-500 text-white px-1.5 py-0.5 rounded-full ml-1">FEVER 2X</span></div>
+        </div>
+        <div class="bg-sky-100/80 border border-sky-300 px-3 py-1 rounded-xl text-center">
+          <div class="text-[10px] font-bold text-sky-800 uppercase">剩餘時間</div>
+          <div class="font-game font-bold text-lg text-sky-800" id="hud-time">70s</div>
+        </div>
+        <button onclick="returnToMenu()" class="text-xs font-bold bg-stone-200 hover:bg-stone-300 text-stone-700 px-3 py-2 rounded-lg transition">
+          ⏸ 返回餐廳
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="btn-cover-nav" onclick="goToCover()" class="text-xs font-bold bg-stone-100 hover:bg-stone-200 text-stone-700 px-3 py-1.5 rounded-lg border border-stone-300 transition">
+          🏠 封面首頁
+        </button>
+        <button id="btn-sound" onclick="toggleSound()" class="text-xs font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 px-3 py-1.5 rounded-lg border border-amber-300 transition">
+          🔊 音效：開
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主畫面容器 -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-4 flex flex-col justify-center">
+
+    <!-- ==================== 0. 專屬遊戲封面頁 ==================== -->
+    <section id="screen-cover" class="max-w-4xl mx-auto w-full py-6 md:py-10 text-center space-y-8 animate-pop-in">
+      <!-- 漂浮美食裝飾與主視覺標題 -->
+      <div class="relative bg-white/90 border-2 border-amber-300 rounded-3xl p-8 md:p-12 shadow-xl overflow-hidden">
+        <div class="hidden sm:flex justify-between text-4xl md:text-5xl opacity-90 mb-2 px-4">
+          <span class="animate-float">🥪</span>
+          <span class="animate-float-delay">🍔</span>
+          <span class="animate-float">🧁</span>
+          <span class="animate-float-delay">👑</span>
+        </div>
+
+        <div class="inline-flex items-center gap-2 bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold px-4 py-1.5 rounded-full mb-4">
+          ⌨️ TOUCH TYPING KITCHEN ACADEMY · 盲打料理學院
+        </div>
+
+        <h2 class="font-game text-4xl md:text-6xl font-extrabold text-stone-800 tracking-tight leading-tight">
+          指法快餐車：<span class="text-transparent bg-clip-text bg-gradient-to-r from-amber-600 to-orange-600">鍵盤大飯店</span>
+        </h2>
+
+        <p class="max-w-2xl mx-auto text-stone-600 text-sm md:text-base mt-4 leading-relaxed">
+          告別枯燥的鍵盤罰寫！從<strong class="text-amber-800">單一字母備料</strong>開始，一路晉升到<strong class="text-amber-800">雙字母連擊、完整單字與米其林尖峰出餐</strong>。邊學不看鍵盤盲打，邊賺錢升級你的夢幻廚房！
+        </p>
+
+        <!-- 玩家目前存檔進度摘要條 -->
+        <div class="mt-6 inline-flex flex-wrap items-center justify-center gap-4 bg-amber-50 border border-amber-200 px-5 py-2.5 rounded-2xl text-xs md:text-sm font-bold">
+          <span class="text-amber-900">🏆 闖關進度：<span id="cover-stars-count" class="text-orange-600">0 / 48 星</span></span>
+          <span class="text-stone-300">|</span>
+          <span class="text-emerald-800">💰 餐廳總資金：<span id="cover-bank-count" class="text-emerald-600">$0</span></span>
+        </div>
+
+        <!-- 主行動按鈕 -->
+        <div class="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3.5">
+          <button onclick="returnToMenu()" class="w-full sm:w-auto bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-game font-bold text-lg md:text-xl px-8 py-4 rounded-2xl shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 transition flex items-center justify-center gap-2">
+            🚀 進入餐廳選擇分店
+          </button>
+          <button onclick="openShop()" class="w-full sm:w-auto bg-white hover:bg-amber-50 text-amber-900 border-2 border-amber-300 font-bold text-base px-6 py-4 rounded-2xl shadow-sm transition flex items-center justify-center gap-2">
+            🏪 廚具與鍵盤商店
+          </button>
+        </div>
+      </div>
+
+      <!-- 三大特色介紹卡片 -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-left">
+        <div class="bg-white/90 border border-amber-200 rounded-2xl p-5 shadow-sm space-y-2">
+          <div class="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center text-xl">🎯</div>
+          <h3 class="font-game font-bold text-lg text-stone-800">4 間餐廳 × 16 關階梯教學</h3>
+          <p class="text-xs text-stone-600 leading-relaxed">每間餐廳分 4 天特訓：從「單一字母定位」➔「雙字母交替」➔「三字母短字」➔「長單字尖峰」，零基礎也能無痛學會盲打。</p>
+        </div>
+
+        <div class="bg-white/90 border border-amber-200 rounded-2xl p-5 shadow-sm space-y-2">
+          <div class="w-10 h-10 rounded-xl bg-rose-100 flex items-center justify-center text-xl">🔥</div>
+          <h3 class="font-game font-bold text-lg text-stone-800">即時出餐與急單搶救</h3>
+          <p class="text-xs text-stone-600 leading-relaxed">最多 3 位客人同時點餐！敲擊訂單首字自動鎖定出餐，時間快到卡片會亮紅框警示，打錯字母還會燒焦扣錢。</p>
+        </div>
+
+        <div class="bg-white/90 border border-amber-200 rounded-2xl p-5 shadow-sm space-y-2">
+          <div class="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-xl">🍳</div>
+          <h3 class="font-game font-bold text-lg text-stone-800">賺錢升級廚具與鍵盤造型</h3>
+          <p class="text-xs text-stone-600 leading-relaxed">把賺來的營業額拿去升級黃金平底鍋、防燙手套、保溫燈，還能解鎖櫻花粉、賽博龐克與純金鍵盤外觀！</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 1. 分店與 16 關卡選擇大廳 ==================== -->
+    <section id="screen-menu" class="hidden space-y-5 py-2">
+      <!-- 頂部資產、商店與弱點工具列 -->
+      <div class="max-w-5xl mx-auto bg-white rounded-2xl border-2 border-amber-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3.5">
+          <div class="w-12 h-12 rounded-2xl bg-amber-100 flex items-center justify-center text-2xl">👨‍🍳</div>
+          <div>
+            <div class="text-xs text-stone-500 font-bold">可用餐廳總資金</div>
+            <div class="font-game text-2xl font-bold text-emerald-600" id="total-bank">$0</div>
+          </div>
+          <button onclick="openShop()" class="ml-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-bold text-sm px-4 py-2.5 rounded-xl shadow-md transition flex items-center gap-1.5">
+            🏪 廚具與鍵盤商店
+          </button>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <div class="text-right">
+            <div class="text-xs text-stone-500 font-bold">最容易燒焦的按鍵</div>
+            <div class="text-sm font-mono-key font-bold text-rose-600" id="menu-weak-keys">尚無失誤紀錄</div>
+          </div>
+          <button onclick="startCleanupMode()" id="btn-menu-cleanup" class="hidden bg-rose-100 hover:bg-rose-200 text-rose-800 border border-rose-300 font-bold text-xs px-3.5 py-2.5 rounded-xl transition flex items-center gap-1.5">
+            🧹 打烊大掃除
+          </button>
+        </div>
+      </div>
+
+      <!-- 步驟一：選擇 4 間主題餐廳（指法分區） -->
+      <div class="max-w-5xl mx-auto space-y-2">
+        <div class="text-xs font-bold text-amber-900 px-1">第一步：選擇要經營的餐廳分店（對應不同鍵盤指法區域）</div>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" id="restaurant-tabs-container">
+          <!-- 由 JS 動態生成 4 間餐廳頁籤 -->
+        </div>
+      </div>
+
+      <!-- 步驟二：該餐廳內的 Day 1 ~ Day 4 階梯關卡 -->
+      <div class="max-w-5xl mx-auto bg-white/90 border-2 border-amber-200 rounded-3xl p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-100 pb-3">
+          <div class="flex items-center gap-3">
+            <span class="text-4xl" id="selected-rest-icon">🥪</span>
+            <div>
+              <div class="flex items-center gap-2">
+                <h3 class="font-game text-2xl font-bold text-stone-800" id="selected-rest-title">早餐三明治攤</h3>
+                <span class="font-mono-key text-xs font-bold bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-full" id="selected-rest-keys">A S D F G H J K L</span>
+              </div>
+              <p class="text-xs text-stone-600 mt-0.5" id="selected-rest-desc">從單一字母開始建立定位鍵肌肉記憶，再逐步挑戰雙字母與完整單字！</p>
+            </div>
+          </div>
+          <div class="text-xs font-bold text-amber-800 bg-amber-50 px-3 py-1.5 rounded-xl border border-amber-200" id="selected-rest-stars">
+            本店收集星數：0 / 12 ⭐
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5" id="day-stages-container">
+          <!-- 由 JS 動態生成 Day 1 ~ Day 4 關卡卡片 -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. 餐廳出餐主遊戲畫面 ==================== -->
+    <section id="screen-game" class="hidden space-y-4">
+
+      <!-- 櫃檯顧客排隊區（最多 3 位客人同時點餐） -->
+      <div class="bg-amber-900/5 border-2 border-amber-200/80 rounded-2xl p-3 md:p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <span class="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+            🛎️ 櫃檯點餐區 <span class="text-stone-500 font-normal">（輸入任意訂單首字自動鎖定，按 Esc 取消鎖定）</span>
+          </span>
+          <div class="flex items-center gap-3 text-xs font-bold">
+            <span class="text-rose-600" id="hud-penalty-hint">打錯賠款：-$5</span>
+            <span class="text-emerald-700" id="stage-goal-text">目標營業額：$250</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 min-h-[168px]" id="customer-slots">
+          <!-- 3 個顧客席位 -->
+        </div>
+      </div>
+
+      <!-- 中央料理台（即時視覺回饋與食材堆疊） -->
+      <div id="kitchen-counter" class="bg-white border-2 border-amber-200 rounded-2xl p-3 md:p-4 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4 transition-colors">
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 rounded-xl bg-amber-100 flex items-center justify-center text-2xl shrink-0" id="chef-avatar">👨‍🍳</div>
+          <div>
+            <div class="text-xs font-bold text-stone-400" id="kitchen-status-label">等待接單中...</div>
+            <div class="text-sm md:text-base font-bold text-stone-800" id="kitchen-instruction">請敲擊上方客人訂單的第一個字母開始製作！</div>
+          </div>
+        </div>
+
+        <!-- 餐盤食材堆疊展示區 -->
+        <div class="flex items-center gap-2 bg-stone-100 border border-stone-200 px-4 py-2 rounded-xl min-w-[220px] justify-center min-h-[54px]" id="plate-display">
+          <span class="text-xs text-stone-400 font-medium">🍽️ 空餐盤</span>
+        </div>
+      </div>
+
+      <!-- 虛擬指法輔助鍵盤 -->
+      <div id="keyboard-wrapper" class="bg-white/95 border border-stone-200 rounded-2xl p-3 shadow-sm transition-colors">
+        <div class="flex items-center justify-between text-[11px] text-stone-500 mb-2 px-1" id="keyboard-legend">
+          <div class="flex items-center gap-3">
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-100 border border-rose-300 inline-block"></span> 左手區</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-sky-100 border border-sky-300 inline-block"></span> 右手區</span>
+            <span class="font-bold text-amber-700">底線標記為 F / J 定位鍵</span>
+          </div>
+          <div id="finger-hint-badge" class="font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">
+            提示：食指放於 F 與 J
+          </div>
+        </div>
+        <div id="virtual-keyboard" class="space-y-1.5 max-w-3xl mx-auto">
+          <!-- 由 JS 繪製三排鍵盤 -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. 廚具與鍵盤升級商店 ==================== -->
+    <section id="screen-shop" class="hidden max-w-4xl mx-auto w-full space-y-5 py-2">
+      <div class="bg-white rounded-2xl border-2 border-amber-300 p-4 shadow-sm flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <span class="text-3xl">🏪</span>
+          <div>
+            <h2 class="font-game text-2xl font-bold text-stone-800">主廚裝備與鍵盤造型商店</h2>
+            <p class="text-xs text-stone-500">投資升級廚具可提高單價、減緩客人流失、延長營業秒數並減少打錯扣款！</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-4">
+          <div class="text-right">
+            <div class="text-[11px] font-bold text-stone-400">目前可用資金</div>
+            <div class="font-game text-2xl font-bold text-emerald-600" id="shop-bank">$0</div>
+          </div>
+          <button onclick="returnToMenu()" class="bg-stone-200 hover:bg-stone-300 text-stone-800 font-bold text-sm px-4 py-2.5 rounded-xl transition">
+            ← 返回餐廳
+          </button>
+        </div>
+      </div>
+
+      <!-- 廚具設備永久升級區 -->
+      <div class="space-y-2.5">
+        <h3 class="font-game text-lg font-bold text-amber-900 flex items-center gap-2">🍳 廚房設備永久升級</h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3" id="shop-upgrades-grid">
+          <!-- 由 JS 生成升級卡片 -->
+        </div>
+      </div>
+
+      <!-- 鍵盤外觀 Skin 購買與切換區 -->
+      <div class="space-y-2.5">
+        <h3 class="font-game text-lg font-bold text-amber-900 flex items-center gap-2">⌨️ 鍵盤外觀造型（Skin）</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3" id="shop-skins-grid">
+          <!-- 由 JS 生成 Skin 卡片 -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. 打烊大掃除（弱點字母特訓小遊戲） ==================== -->
+    <section id="screen-cleanup" class="hidden max-w-2xl mx-auto w-full bg-white border-2 border-rose-200 rounded-3xl p-6 shadow-lg text-center space-y-5">
+      <div class="inline-block bg-rose-100 text-rose-800 text-xs font-bold px-3 py-1 rounded-full">打烊後廚房清潔時間</div>
+      <h2 class="font-game text-2xl md:text-3xl font-bold text-stone-800">🧹 刷掉爐台上的頑固油漬！</h2>
+      <p class="text-sm text-stone-600">這些是你剛才最容易按錯的按鍵，連續精準敲擊把它們擦乾淨，可獲得額外清潔獎金！</p>
+
+      <div class="grid grid-cols-3 sm:grid-cols-4 gap-3 py-4" id="cleanup-stains-grid">
+        <!-- 油漬字母卡片 -->
+      </div>
+
+      <div class="flex justify-center gap-3 pt-2">
+        <button onclick="returnToMenu()" class="bg-stone-200 hover:bg-stone-300 text-stone-800 font-bold px-5 py-2.5 rounded-xl transition">
+          完成並返回餐廳
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== 5. 每日營業結算彈窗 ==================== -->
+    <div id="modal-summary" class="hidden fixed inset-0 bg-stone-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border-2 border-amber-300 text-center space-y-4 animate-pop-in">
+        <div class="text-5xl" id="summary-emoji">🎉</div>
+        <div>
+          <h3 class="font-game text-2xl font-bold text-stone-800" id="summary-title">今日營業結束！</h3>
+          <p class="text-sm text-stone-500 mt-1" id="summary-subtitle">來看看今天的餐廳業績表現</p>
+        </div>
+
+        <!-- 星級評價 -->
+        <div class="flex justify-center gap-2 text-3xl" id="summary-stars">⭐⭐⭐</div>
+
+        <div class="grid grid-cols-3 gap-2 bg-amber-50 p-3 rounded-2xl border border-amber-200">
+          <div>
+            <div class="text-[11px] text-stone-500 font-bold">淨賺入庫</div>
+            <div class="font-game text-xl font-bold text-emerald-600" id="sum-money">$0</div>
+          </div>
+          <div>
+            <div class="text-[11px] text-stone-500 font-bold">打字速度</div>
+            <div class="font-game text-xl font-bold text-amber-700" id="sum-wpm">0 WPM</div>
+          </div>
+          <div>
+            <div class="text-[11px] text-stone-500 font-bold">按鍵準確率</div>
+            <div class="font-game text-xl font-bold text-sky-700" id="sum-acc">100%</div>
+          </div>
+        </div>
+
+        <div class="text-xs text-stone-500" id="sum-penalty-report"></div>
+
+        <div id="sum-weak-box" class="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-800">
+          <!-- 弱點提示 -->
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2 pt-1">
+          <button onclick="startCleanupMode()" id="btn-sum-cleanup" class="flex-1 bg-rose-500 hover:bg-rose-600 text-white font-bold py-3 rounded-xl transition shadow-sm">
+            🧹 大掃除
+          </button>
+          <button onclick="openShop()" class="flex-1 bg-orange-500 hover:bg-orange-600 text-white font-bold py-3 rounded-xl transition shadow-sm">
+            🏪 去商店
+          </button>
+          <button onclick="returnToMenu()" class="flex-1 bg-amber-500 hover:bg-amber-600 text-white font-bold py-3 rounded-xl transition shadow-sm">
+            選下一關
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <script>
+    // ==================== 4 間餐廳 × 4 個營業日（共 16 關階梯教學） ====================
+    const RESTAURANTS = [
+      {
+        id: 0,
+        badge: "分店 1 · 中排基準定位鍵",
+        title: "早餐三明治攤",
+        keysDesc: "A S D F G H J K L",
+        desc: "雙手食指放上 F 與 J！從「單一字母備料」起步，逐步學會中排盲打。",
+        icon: "🥪",
+        days: [
+          {
+            dayNum: 1,
+            title: "Day 1：單字母備料",
+            subtitle: "每次只按 1 個中排字母，建立定位記憶",
+            goal: 200,
+            duration: 65,
+            spawnInterval: 2300,
+            patienceSec: 15,
+            menu: [
+              { word: "f", name: "煎荷包蛋", icons: ["🍳"], price: 18 },
+              { word: "j", name: "烤白吐司", icons: ["🍞"], price: 18 },
+              { word: "d", name: "切達起司", icons: ["🧀"], price: 18 },
+              { word: "k", name: "煙燻培根", icons: ["🥓"], price: 18 },
+              { word: "s", name: "鮮脆生菜", icons: ["🥬"], price: 18 },
+              { word: "l", name: "切片番茄", icons: ["🍅"], price: 18 },
+              { word: "a", name: "特製美乃滋", icons: ["🥣"], price: 18 },
+              { word: "g", name: "黃金奶油", icons: ["🧈"], price: 20 },
+              { word: "h", name: "厚切火腿", icons: ["🍖"], price: 20 }
+            ]
+          },
+          {
+            dayNum: 2,
+            title: "Day 2：雙字母組合",
+            subtitle: "練習左右手交替敲擊 2 個字母",
+            goal: 240,
+            duration: 70,
+            spawnInterval: 2700,
+            patienceSec: 16,
+            menu: [
+              { word: "fj", name: "雙蛋吐司", icons: ["🍞", "🍳"], price: 28 },
+              { word: "dk", name: "起司培根", icons: ["🧀", "🥓"], price: 28 },
+              { word: "sl", name: "鮮蔬沙拉", icons: ["🥬", "🍅"], price: 28 },
+              { word: "as", name: "奶油厚片", icons: ["🍞", "🧈"], price: 28 },
+              { word: "gh", name: "雙倍火腿", icons: ["🍖", "🥪"], price: 30 },
+              { word: "la", name: "晨光特調", icons: ["🥛", "🍯"], price: 30 },
+              { word: "df", name: "起司煎蛋", icons: ["🧀", "🍳"], price: 28 },
+              { word: "jk", name: "培根三明治", icons: ["🥓", "🥪"], price: 28 }
+            ]
+          },
+          {
+            dayNum: 3,
+            title: "Day 3：三字母短單字",
+            subtitle: "把中排字母拼成有意義的英文短字",
+            goal: 280,
+            duration: 70,
+            spawnInterval: 3100,
+            patienceSec: 17,
+            menu: [
+              { word: "add", name: "加倍起司", icons: ["🍞", "🧀", "🥪"], price: 42 },
+              { word: "all", name: "全套總匯", icons: ["🍞", "🥬", "🥪"], price: 42 },
+              { word: "ask", name: "特調醬汁", icons: ["🥣", "🍯", "🧂"], price: 42 },
+              { word: "dad", name: "老爹厚蛋", icons: ["🍞", "🍳", "🥪"], price: 42 },
+              { word: "sad", name: "半熟太陽蛋", icons: ["🍳", "🧂", "🍽️"], price: 42 },
+              { word: "lad", name: "小份培根", icons: ["🥓", "🍞", "🥪"], price: 42 },
+              { word: "had", name: "經典火腿", icons: ["🍖", "🍞", "🥪"], price: 45 },
+              { word: "ash", name: "炭烤吐司", icons: ["🍞", "🔥", "🥪"], price: 45 }
+            ]
+          },
+          {
+            dayNum: 4,
+            title: "Day 4：中排長字驗收",
+            subtitle: "4～5 字母完整單字，驗收中排盲打實力",
+            goal: 320,
+            duration: 75,
+            spawnInterval: 3300,
+            patienceSec: 18,
+            menu: [
+              { word: "fall", name: "瀑布起司", icons: ["🍞", "🧀", "🧀", "🥪"], price: 55 },
+              { word: "hall", name: "豪華火腿", icons: ["🍞", "🍖", "🥬", "🥪"], price: 55 },
+              { word: "half", name: "半份總匯", icons: ["🍞", "🧈", "🥪"], price: 52 },
+              { word: "salad", name: "田園鮮蔬", icons: ["🥬", "🥒", "🍅", "🥗"], price: 68 },
+              { word: "glass", name: "冰鎮鮮奶", icons: ["🥛", "🧊", "🥤"], price: 65 },
+              { word: "flash", name: "閃電快餐", icons: ["🍞", "🍳", "🥓", "🥪"], price: 68 }
+            ]
+          }
+        ]
+      },
+      {
+        id: 1,
+        badge: "分店 2 · 加入下排字母",
+        title: "美式漢堡炸物店",
+        keysDesc: "中排 ＋ Z X C V B N M",
+        desc: "手指往下延伸操作油炸鍋！先熟悉下排單字母，再挑戰香脆漢堡餐。",
+        icon: "🍔",
+        days: [
+          {
+            dayNum: 1,
+            title: "Day 1：下排單字母",
+            subtitle: "專注練習 Z X C V B N M 七個下排按鍵",
+            goal: 220,
+            duration: 65,
+            spawnInterval: 2300,
+            patienceSec: 15,
+            menu: [
+              { word: "v", name: "現炸薯條", icons: ["🍟"], price: 20 },
+              { word: "m", name: "牛肉漢堡排", icons: ["🥩"], price: 20 },
+              { word: "c", name: "黃金雞塊", icons: ["🍗"], price: 20 },
+              { word: "n", name: "洋蔥圈", icons: ["🧅"], price: 20 },
+              { word: "x", name: "辣味墨西哥醬", icons: ["🌶️"], price: 22 },
+              { word: "b", name: "芝麻漢堡包", icons: ["🍔"], price: 20 },
+              { word: "z", name: "氣泡可樂", icons: ["🥤"], price: 22 }
+            ]
+          },
+          {
+            dayNum: 2,
+            title: "Day 2：中下排雙字母",
+            subtitle: "練習手指從中排往下移動再回位",
+            goal: 260,
+            duration: 70,
+            spawnInterval: 2700,
+            patienceSec: 16,
+            menu: [
+              { word: "am", name: "晨間漢堡", icons: ["🍔", "☕"], price: 32 },
+              { word: "an", name: "脆皮洋蔥", icons: ["🧅", "🍟"], price: 32 },
+              { word: "ax", name: "戰斧牛排", icons: ["🥩", "🔥"], price: 34 },
+              { word: "ma", name: "老媽炸雞", icons: ["🍗", "🍟"], price: 32 },
+              { word: "la", name: "洛杉磯特餐", icons: ["🌮", "🥤"], price: 32 },
+              { word: "ha", name: "歡樂兒童餐", icons: ["🍔", "🧸"], price: 32 },
+              { word: "fa", name: "家庭分享桶", icons: ["🍗", "🍗"], price: 34 }
+            ]
+          },
+          {
+            dayNum: 3,
+            title: "Day 3：三字母漢堡餐",
+            subtitle: "中排＋下排混合 3 字母經典單字",
+            goal: 320,
+            duration: 70,
+            spawnInterval: 3100,
+            patienceSec: 17,
+            menu: [
+              { word: "jam", name: "莓果果醬", icons: ["🍓", "🍯", "🥯"], price: 48 },
+              { word: "ham", name: "煙燻火腿", icons: ["🍖", "🍞", "🍔"], price: 48 },
+              { word: "can", name: "冰涼汽水", icons: ["🧊", "🥤", "🍋"], price: 48 },
+              { word: "man", name: "巨無霸餐", icons: ["🍔", "🍟", "🥤"], price: 50 },
+              { word: "van", name: "餐車特餐", icons: ["🌮", "🧀", "🌯"], price: 50 },
+              { word: "cab", name: "計程車便當", icons: ["🍱", "🍗", "🍚"], price: 50 },
+              { word: "ban", name: "香蕉奶昔", icons: ["🍌", "🥛", "🥤"], price: 50 }
+            ]
+          },
+          {
+            dayNum: 4,
+            title: "Day 4：美式豪華長字",
+            subtitle: "4～5 字母炸物拼盤與培根牛堡驗收",
+            goal: 380,
+            duration: 75,
+            spawnInterval: 3300,
+            patienceSec: 18,
+            menu: [
+              { word: "jazz", name: "爵士辣雞", icons: ["🍗", "🌶️", "🔥"], price: 62 },
+              { word: "lamb", name: "香烤羊排", icons: ["🍖", "🌿", "🍽️"], price: 62 },
+              { word: "snack", name: "炸物拼盤", icons: ["🍟", "🍗", "🧅", "🍱"], price: 75 },
+              { word: "black", name: "黑胡椒牛", icons: ["🥩", "🌶️", "🍔"], price: 75 },
+              { word: "bacon", name: "脆皮培根", icons: ["🥓", "🥓", "🍳", "🍔"], price: 75 },
+              { word: "cabin", name: "木屋烤肉", icons: ["🥩", "🌽", "🍄", "🍽️"], price: 78 }
+            ]
+          }
+        ]
+      },
+      {
+        id: 2,
+        badge: "分店 3 · 加入上排全鍵盤",
+        title: "精品咖啡甜點屋",
+        keysDesc: "全 26 字母（含 Q W E R T Y U I O P）",
+        desc: "手指向上伸展操作義式咖啡機與烤箱！解鎖完整 26 個英文字母。",
+        icon: "🧁",
+        days: [
+          {
+            dayNum: 1,
+            title: "Day 1：上排單字母",
+            subtitle: "練習手指往上伸展敲擊 Q～P 十個按鍵",
+            goal: 240,
+            duration: 65,
+            spawnInterval: 2200,
+            patienceSec: 15,
+            menu: [
+              { word: "r", name: "義式濃縮", icons: ["☕"], price: 22 },
+              { word: "u", name: "鮮奶泡", icons: ["🥛"], price: 22 },
+              { word: "e", name: "草莓果粒", icons: ["🍓"], price: 22 },
+              { word: "i", name: "香草冰淇淋", icons: ["🍨"], price: 22 },
+              { word: "w", name: "比利時鬆餅", icons: ["🧇"], price: 22 },
+              { word: "o", name: "甜甜圈", icons: ["🍩"], price: 22 },
+              { word: "t", name: "伯爵茶包", icons: ["🫖"], price: 22 },
+              { word: "y", name: "蜂蜜淋醬", icons: ["🍯"], price: 22 },
+              { word: "q", name: "法式可頌", icons: ["🥐"], price: 24 },
+              { word: "p", name: "蘋果派", icons: ["🥧"], price: 24 }
+            ]
+          },
+          {
+            dayNum: 2,
+            title: "Day 2：全鍵盤雙字母",
+            subtitle: "26 個字母全面連通，練習高頻雙字母詞",
+            goal: 300,
+            duration: 70,
+            spawnInterval: 2600,
+            patienceSec: 16,
+            menu: [
+              { word: "to", name: "外帶咖啡", icons: ["☕", "🛍️"], price: 35 },
+              { word: "up", name: "雙倍濃縮", icons: ["☕", "⚡"], price: 35 },
+              { word: "it", name: "冰塊加滿", icons: ["🧊", "🥤"], price: 35 },
+              { word: "or", name: "柳橙汁", icons: ["🍊", "🥤"], price: 35 },
+              { word: "we", name: "雙人下午茶", icons: ["🍰", "☕"], price: 35 },
+              { word: "my", name: "專屬特調", icons: ["🧋", "✨"], price: 35 },
+              { word: "hi", name: "招牌可頌", icons: ["🥐", "🧈"], price: 35 },
+              { word: "go", name: "隨行杯拿鐵", icons: ["🥤", "☕"], price: 35 }
+            ]
+          },
+          {
+            dayNum: 3,
+            title: "Day 3：三字母甜點餐",
+            subtitle: "全鍵盤 3 字母下午茶單字出餐",
+            goal: 360,
+            duration: 75,
+            spawnInterval: 3000,
+            patienceSec: 17,
+            menu: [
+              { word: "tea", name: "伯爵紅茶", icons: ["🫖", "🍃", "☕"], price: 52 },
+              { word: "pie", name: "蘋果派", icons: ["🍎", "🥧", "🍨"], price: 52 },
+              { word: "ice", name: "沁涼冰沙", icons: ["🧊", "🍧", "🍓"], price: 52 },
+              { word: "cup", name: "杯子蛋糕", icons: ["🧁", "🍒", "✨"], price: 52 },
+              { word: "nut", name: "堅果塔", icons: ["🥜", "🥧", "🍯"], price: 54 },
+              { word: "oat", name: "燕麥奶拿鐵", icons: ["🌾", "🥛", "☕"], price: 54 },
+              { word: "soy", name: "豆乳布丁", icons: ["🍮", "🍯", "🥄"], price: 54 }
+            ]
+          },
+          {
+            dayNum: 4,
+            title: "Day 4：精品下午茶長字",
+            subtitle: "4～6 字母完整甜點單字驗收",
+            goal: 450,
+            duration: 80,
+            spawnInterval: 3200,
+            patienceSec: 19,
+            menu: [
+              { word: "cake", name: "草莓蛋糕", icons: ["🍰", "🍓", "🧁"], price: 68 },
+              { word: "milk", name: "香濃拿鐵", icons: ["🥛", "☕", "🤎"], price: 68 },
+              { word: "sweet", name: "蜜糖吐司", icons: ["🍞", "🍦", "🍓", "🍯"], price: 82 },
+              { word: "cream", name: "鮮奶油泡芙", icons: ["🥯", "🍦", "✨"], price: 82 },
+              { word: "coffee", name: "手沖精品咖", icons: ["🫘", "💧", "☕"], price: 95 },
+              { word: "waffle", name: "比利時鬆餅", icons: ["🧇", "🫐", "🍯", "🍽️"], price: 98 }
+            ]
+          }
+        ]
+      },
+      {
+        id: 3,
+        badge: "分店 4 · 全鍵盤大師殿堂",
+        title: "米其林三星旗艦店",
+        keysDesc: "全鍵盤高難度單字 × 尖峰節奏",
+        desc: "美食評論家與貴賓湧入！從極速短餐暖身，一路挑戰三星終極晚宴。",
+        icon: "👑",
+        days: [
+          {
+            dayNum: 1,
+            title: "Day 1：極速前菜暖身",
+            subtitle: "全鍵盤 3～4 字母高頻率快節奏出餐",
+            goal: 380,
+            duration: 75,
+            spawnInterval: 2600,
+            patienceSec: 16,
+            menu: [
+              { word: "soup", name: "松露濃湯", icons: ["🥣", "🍄", "🌿"], price: 62 },
+              { word: "fish", name: "香煎鯛魚", icons: ["🐟", "🍋", "🍽️"], price: 62 },
+              { word: "duck", name: "法式油封鴨", icons: ["🍗", "🍷", "🍽️"], price: 65 },
+              { word: "wine", name: "年份紅酒", icons: ["🍇", "🍷", "✨"], price: 62 },
+              { word: "crab", name: "帝王蟹腳", icons: ["🦀", "🍋", "🧈"], price: 68 },
+              { word: "rice", name: "西班牙燉飯", icons: ["🥘", "🦐", "🍋"], price: 65 }
+            ]
+          },
+          {
+            dayNum: 2,
+            title: "Day 2：五星主廚主餐",
+            subtitle: "5 字母經典西餐單字穩定度訓練",
+            goal: 460,
+            duration: 75,
+            spawnInterval: 2800,
+            patienceSec: 17,
+            menu: [
+              { word: "steak", name: "菲力牛排", icons: ["🥩", "🧄", "🍷", "🍽️"], price: 85 },
+              { word: "pasta", name: "松露義大利麵", icons: ["🍝", "🍄", "🧀", "🍽️"], price: 85 },
+              { word: "sushi", name: "極上握壽司", icons: ["🐟", "🍚", "🍣", "🍱"], price: 88 },
+              { word: "roast", name: "爐烤春雞", icons: ["🍗", "🌿", "🥔", "🍽️"], price: 85 },
+              { word: "prawn", name: "蒜蓉大明蝦", icons: ["🦐", "🧄", "🍋", "🍽️"], price: 88 },
+              { word: "curry", name: "和牛歐風咖哩", icons: ["🍛", "🥩", "🥕", "🍽️"], price: 85 }
+            ]
+          },
+          {
+            dayNum: 3,
+            title: "Day 3：六字母豪華饗宴",
+            subtitle: "6 字母進階長單字連續盲打挑戰",
+            goal: 550,
+            duration: 80,
+            spawnInterval: 2900,
+            patienceSec: 18,
+            menu: [
+              { word: "burger", name: "和牛起司堡", icons: ["🍞", "🥩", "🧀", "🍔"], price: 105 },
+              { word: "salmon", name: "香煎鮭魚排", icons: ["🐟", "🍋", "🌿", "🍽️"], price: 105 },
+              { word: "oyster", name: "法國生蠔盤", icons: ["🦪", "🍋", "🧊", "🥂"], price: 110 },
+              { word: "caviar", name: "魚子醬前菜", icons: ["🥄", "✨", "🥂", "🍽️"], price: 115 },
+              { word: "risotto", name: "牛肝菌燉飯", icons: ["🍚", "🍄", "🧀", "🍽️"], price: 115 },
+              { word: "fondue", name: "瑞士起司鍋", icons: ["🫕", "🧀", "🥖", "🍷"], price: 110 }
+            ]
+          },
+          {
+            dayNum: 4,
+            title: "Day 4：三星終極尖峰日",
+            subtitle: "7 字母頂級料理＋快節奏來客終極考驗",
+            goal: 680,
+            duration: 85,
+            spawnInterval: 2600,
+            patienceSec: 19,
+            menu: [
+              { word: "lobster", name: "波士頓龍蝦", icons: ["🦞", "🧈", "🍋", "👑"], price: 135 },
+              { word: "dessert", name: "主廚特製甜點", icons: ["🍨", "🍓", "🍰", "✨"], price: 130 },
+              { word: "kitchen", name: "三星全套饗宴", icons: ["🥗", "🥩", "🍷", "🍰"], price: 140 },
+              { word: "truffle", name: "白松露佐和牛", icons: ["🍄", "🥩", "🍷", "👑"], price: 145 },
+              { word: "scallop", name: "北海道干貝", icons: ["🐚", "🧈", "🌿", "🍽️"], price: 135 },
+              { word: "gourmet", name: "評論家特選餐", icons: ["🥂", "🦞", "🍰", "👑"], price: 150 }
+            ]
+          }
+        ]
+      }
+    ];
+
+    // ==================== 商店升級項目與鍵盤 Skin 設定 ====================
+    const UPGRADE_ITEMS = [
+      {
+        id: "pan",
+        icon: "🍳",
+        name: "黃金平底鍋",
+        desc: "每道餐點基礎售價提高",
+        maxLevel: 4,
+        costs: [180, 350, 600, 950],
+        effectText: (lv) => `售價 +${lv * 15}%`
+      },
+      {
+        id: "warmer",
+        icon: "🔥",
+        name: "自動保溫燈",
+        desc: "顧客耐心值流失速度變慢",
+        maxLevel: 4,
+        costs: [160, 320, 550, 880],
+        effectText: (lv) => `耐心延長 +${lv * 12}%`
+      },
+      {
+        id: "glove",
+        icon: "🧤",
+        name: "防燙隔熱手套",
+        desc: "減少按錯字母時的食材燒焦賠款",
+        maxLevel: 3,
+        costs: [150, 350, 700],
+        effectText: (lv) => {
+          const pen = [5, 3, 1, 0][lv];
+          return pen === 0 ? "打錯免賠款 ($0)" : `打錯賠款 -$${pen}`;
+        }
+      },
+      {
+        id: "speaker",
+        icon: "📻",
+        name: "高級店內音響",
+        desc: "降低啟動 FEVER 2X 雙倍所需的連擊數",
+        maxLevel: 3,
+        costs: [200, 420, 750],
+        effectText: (lv) => `${15 - lv * 2} 連擊啟動 Fever`
+      },
+      {
+        id: "license",
+        icon: "📜",
+        name: "擴充營業執照",
+        desc: "延長每場關卡的總營業時間",
+        maxLevel: 3,
+        costs: [220, 450, 800],
+        effectText: (lv) => `營業時間 +${lv * 10} 秒`
+      }
+    ];
+
+    const KEYBOARD_SKINS = [
+      {
+        id: "default",
+        name: "經典雙手分區",
+        price: 0,
+        previewBg: "bg-gradient-to-r from-rose-100 to-sky-100",
+        wrapperClass: "bg-white/95 border-stone-200",
+        leftKeyClass: "bg-rose-50 border-rose-200 text-rose-900",
+        rightKeyClass: "bg-sky-50 border-sky-200 text-sky-900"
+      },
+      {
+        id: "sakura",
+        name: "🌸 櫻花粉嫩機械",
+        price: 350,
+        previewBg: "bg-gradient-to-r from-pink-200 to-rose-100",
+        wrapperClass: "bg-pink-50/90 border-pink-300",
+        leftKeyClass: "bg-pink-100 border-pink-300 text-pink-900",
+        rightKeyClass: "bg-white border-pink-200 text-pink-800"
+      },
+      {
+        id: "cyber",
+        name: "⚡ 賽博龐克霓虹",
+        price: 750,
+        previewBg: "bg-gradient-to-r from-slate-900 to-indigo-950",
+        wrapperClass: "bg-slate-900 border-cyan-500/60 text-slate-300",
+        leftKeyClass: "bg-slate-800 border-fuchsia-500 text-fuchsia-300",
+        rightKeyClass: "bg-slate-800 border-cyan-400 text-cyan-300"
+      },
+      {
+        id: "gold",
+        name: "👑 純金土豪鍵盤",
+        price: 1500,
+        previewBg: "bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400",
+        wrapperClass: "bg-amber-950 border-amber-400 text-amber-200",
+        leftKeyClass: "bg-gradient-to-b from-amber-200 to-amber-400 border-amber-600 text-amber-950",
+        rightKeyClass: "bg-gradient-to-b from-yellow-200 to-amber-300 border-amber-600 text-amber-950"
+      }
+    ];
+
+    const CUSTOMERS = ["🧑", "👩", "🧔", "👵", "👱‍♀️", "🧑‍🎓", "👩‍💼", "🕵️", "👩‍🎨", "🧑‍🚀"];
+
+    const KEYBOARD_ROWS = [
+      [
+        { k: "q", hand: "L", finger: "左手小指" }, { k: "w", hand: "L", finger: "左手無名指" },
+        { k: "e", hand: "L", finger: "左手中指" }, { k: "r", hand: "L", finger: "左手食指" },
+        { k: "t", hand: "L", finger: "左手食指" }, { k: "y", hand: "R", finger: "右手食指" },
+        { k: "u", hand: "R", finger: "右手食指" }, { k: "i", hand: "R", finger: "右手中指" },
+        { k: "o", hand: "R", finger: "右手無名指" }, { k: "p", hand: "R", finger: "右手小指" }
+      ],
+      [
+        { k: "a", hand: "L", finger: "左手小指" }, { k: "s", hand: "L", finger: "左手無名指" },
+        { k: "d", hand: "L", finger: "左手中指" }, { k: "f", hand: "L", finger: "左手食指(定位鍵)", home: true },
+        { k: "g", hand: "L", finger: "左手食指" }, { k: "h", hand: "R", finger: "右手食指" },
+        { k: "j", hand: "R", finger: "右手食指(定位鍵)", home: true }, { k: "k", hand: "R", finger: "右手中指" },
+        { k: "l", hand: "R", finger: "右手無名指" }
+      ],
+      [
+        { k: "z", hand: "L", finger: "左手小指" }, { k: "x", hand: "L", finger: "左手無名指" },
+        { k: "c", hand: "L", finger: "左手中指" }, { k: "v", hand: "L", finger: "左手食指" },
+        { k: "b", hand: "L", finger: "左手食指" }, { k: "n", hand: "R", finger: "右手食指" },
+        { k: "m", hand: "R", finger: "右手食指" }
+      ]
+    ];
+
+    // ==================== 音效合成器 (Web Audio API) ====================
+    let soundEnabled = true;
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    function playTone(freq, type = "sine", duration = 0.08, vol = 0.15) {
+      if (!soundEnabled) return;
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    }
+
+    function playTypeSound(combo) {
+      const baseFreq = 380 + Math.min(combo * 15, 420);
+      playTone(baseFreq, "triangle", 0.07, 0.14);
+    }
+
+    function playErrorSound() {
+      playTone(135, "sawtooth", 0.2, 0.2);
+    }
+
+    function playUrgentBeep() {
+      playTone(620, "sine", 0.09, 0.12);
+    }
+
+    function playServeSound() {
+      playTone(587.33, "sine", 0.1, 0.18);
+      setTimeout(() => playTone(880, "sine", 0.25, 0.22), 80);
+    }
+
+    function playBuySound() {
+      playTone(523.25, "triangle", 0.08, 0.2);
+      setTimeout(() => playTone(659.25, "triangle", 0.08, 0.2), 70);
+      setTimeout(() => playTone(1046.5, "triangle", 0.2, 0.25), 140);
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      document.getElementById("btn-sound").textContent = soundEnabled ? "🔊 音效：開" : "🔇 音效：關";
+    }
+
+    // ==================== 遊戲狀態與 16 關存檔 ====================
+    const defaultUpgrades = { pan: 0, warmer: 0, glove: 0, speaker: 0, license: 0 };
+    const defaultStars16 = Array(16).fill(0);
+
+    let state = {
+      totalBank: parseInt(localStorage.getItem("typing_chef_bank_v2") || "0"),
+      stageStars: JSON.parse(localStorage.getItem("typing_chef_stars_v2") || JSON.stringify(defaultStars16)),
+      weakKeys: JSON.parse(localStorage.getItem("typing_chef_weak_v2") || "{}"),
+      upgrades: { ...defaultUpgrades, ...JSON.parse(localStorage.getItem("typing_chef_upgrades_v2") || "{}") },
+      ownedSkins: JSON.parse(localStorage.getItem("typing_chef_skins_v2") || '["default"]'),
+      activeSkin: localStorage.getItem("typing_chef_active_skin_v2") || "default",
+      selectedRestIdx: 0,
+      currentRestIdx: 0,
+      currentDayIdx: 0,
+      currentStage: null,
+      isPlaying: false,
+      timeLeft: 70,
+      actualDuration: 70,
+      money: 0,
+      penaltyTotal: 0,
+      combo: 0,
+      maxCombo: 0,
+      correctKeys: 0,
+      wrongKeys: 0,
+      slots: [null, null, null],
+      lockedSlotIndex: null,
+      timers: { main: null, spawn: null, patience: null }
+    };
+
+    function saveProgress() {
+      localStorage.setItem("typing_chef_bank_v2", state.totalBank.toString());
+      localStorage.setItem("typing_chef_stars_v2", JSON.stringify(state.stageStars));
+      localStorage.setItem("typing_chef_weak_v2", JSON.stringify(state.weakKeys));
+      localStorage.setItem("typing_chef_upgrades_v2", JSON.stringify(state.upgrades));
+      localStorage.setItem("typing_chef_skins_v2", JSON.stringify(state.ownedSkins));
+      localStorage.setItem("typing_chef_active_skin_v2", state.activeSkin);
+    }
+
+    function getPriceMultiplier() { return 1 + state.upgrades.pan * 0.15; }
+    function getPatienceMultiplier() { return 1 + state.upgrades.warmer * 0.12; }
+    function getMistakePenalty() { return [5, 3, 1, 0][state.upgrades.glove] ?? 5; }
+    function getFeverThreshold() { return 15 - state.upgrades.speaker * 2; }
+    function getExtraDuration() { return state.upgrades.license * 10; }
+
+    // ==================== 畫面切換：封面 ➔ 大廳 ====================
+    function init() {
+      buildVirtualKeyboard();
+      goToCover();
+      window.addEventListener("keydown", handleGlobalKeyDown);
+    }
+
+    function hideAllScreens() {
+      document.getElementById("screen-cover").classList.add("hidden");
+      document.getElementById("screen-menu").classList.add("hidden");
+      document.getElementById("screen-game").classList.add("hidden");
+      document.getElementById("screen-shop").classList.add("hidden");
+      document.getElementById("screen-cleanup").classList.add("hidden");
+      document.getElementById("modal-summary").classList.add("hidden");
+      document.getElementById("hud-bar").classList.add("hidden");
+    }
+
+    function goToCover() {
+      state.isPlaying = false;
+      clearInterval(state.timers.main);
+      clearInterval(state.timers.spawn);
+      clearInterval(state.timers.patience);
+
+      hideAllScreens();
+      document.getElementById("screen-cover").classList.remove("hidden");
+      document.getElementById("header-stage-subtitle").textContent = "16 關漸進式盲打料理特訓";
+
+      const totalStars = state.stageStars.reduce((a, b) => a + b, 0);
+      document.getElementById("cover-stars-count").textContent = `${totalStars} / 48 星`;
+      document.getElementById("cover-bank-count").textContent = `$${state.totalBank}`;
+    }
+
+    function buildVirtualKeyboard() {
+      const skin = KEYBOARD_SKINS.find(s => s.id === state.activeSkin) || KEYBOARD_SKINS[0];
+      const wrapper = document.getElementById("keyboard-wrapper");
+      wrapper.className = `${skin.wrapperClass} border rounded-2xl p-3 shadow-sm transition-colors`;
+
+      const container = document.getElementById("virtual-keyboard");
+      container.innerHTML = "";
+      KEYBOARD_ROWS.forEach((row) => {
+        const rowDiv = document.createElement("div");
+        rowDiv.className = "flex justify-center gap-1.5";
+        row.forEach(item => {
+          const keyEl = document.createElement("div");
+          keyEl.id = `vkey-${item.k}`;
+          const colorCls = item.hand === "L" ? skin.leftKeyClass : skin.rightKeyClass;
+          keyEl.className = `key-cap w-8 h-9 sm:w-11 sm:h-11 rounded-lg border-2 flex flex-col items-center justify-center font-mono-key font-bold text-sm sm:text-base uppercase relative ${colorCls}`;
+          keyEl.innerHTML = `
+            <span>${item.k}</span>
+            ${item.home ? '<span class="w-3 h-0.5 bg-amber-500 rounded-full mt-0.5"></span>' : ''}
+          `;
+          rowDiv.appendChild(keyEl);
+        });
+        container.appendChild(rowDiv);
+      });
+    }
+
+    // ==================== 4 間餐廳與 16 關卡渲染 ====================
+    function selectRestaurant(restIdx) {
+      state.selectedRestIdx = restIdx;
+      renderMenu();
+    }
+
+    function renderMenu() {
+      document.getElementById("total-bank").textContent = `$${state.totalBank}`;
+      const weakList = Object.entries(state.weakKeys)
+        .filter(([_, count]) => count > 0)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 5);
+
+      const weakTextEl = document.getElementById("menu-weak-keys");
+      const cleanupBtn = document.getElementById("btn-menu-cleanup");
+      if (weakList.length > 0) {
+        weakTextEl.textContent = weakList.map(([k, c]) => `${k.toUpperCase()}(${c}次)`).join(" · ");
+        cleanupBtn.classList.remove("hidden");
+      } else {
+        weakTextEl.textContent = "目前指法非常精準！";
+        cleanupBtn.classList.add("hidden");
+      }
+
+      // 渲染上方 4 間餐廳選擇按鈕
+      const tabsContainer = document.getElementById("restaurant-tabs-container");
+      tabsContainer.innerHTML = RESTAURANTS.map((rest, idx) => {
+        const isSelected = state.selectedRestIdx === idx;
+        const restStars = state.stageStars.slice(idx * 4, idx * 4 + 4).reduce((a, b) => a + b, 0);
+        return `
+          <button
+            onclick="selectRestaurant(${idx})"
+            class="text-left p-3.5 rounded-2xl border-2 transition flex flex-col justify-between gap-2 ${
+              isSelected
+                ? 'bg-amber-500 border-amber-600 text-white shadow-md'
+                : 'bg-white hover:bg-amber-50 border-amber-200 text-stone-800'
+            }"
+          >
+            <div class="flex items-center justify-between w-full">
+              <span class="text-2xl">${rest.icon}</span>
+              <span class="text-xs font-bold px-2 py-0.5 rounded-full ${isSelected ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-900'}">
+                ⭐ ${restStars}/12
+              </span>
+            </div>
+            <div>
+              <div class="text-[10px] font-bold opacity-85">${rest.badge}</div>
+              <div class="font-game font-bold text-base leading-tight">${rest.title}</div>
+            </div>
+          </button>
+        `;
+      }).join("");
+
+      // 渲染選定餐廳的 Day 1 ~ Day 4 關卡卡片
+      const rest = RESTAURANTS[state.selectedRestIdx];
+      const restStarsTotal = state.stageStars.slice(rest.id * 4, rest.id * 4 + 4).reduce((a, b) => a + b, 0);
+      document.getElementById("selected-rest-icon").textContent = rest.icon;
+      document.getElementById("selected-rest-title").textContent = rest.title;
+      document.getElementById("selected-rest-keys").textContent = rest.keysDesc;
+      document.getElementById("selected-rest-desc").textContent = rest.desc;
+      document.getElementById("selected-rest-stars").textContent = `本店收集星數：${restStarsTotal} / 12 ⭐`;
+
+      const extraSec = getExtraDuration();
+      const daysContainer = document.getElementById("day-stages-container");
+      daysContainer.innerHTML = rest.days.map((dayObj, dayIdx) => {
+        const flatIdx = rest.id * 4 + dayIdx;
+        const stars = state.stageStars[flatIdx] || 0;
+        const starStr = "⭐".repeat(stars) + "☆".repeat(3 - stars);
+        const totalSec = dayObj.duration + extraSec;
+        const sampleWords = dayObj.menu.slice(0, 3).map(m => m.word.toUpperCase()).join(" · ");
+
+        return `
+          <div class="bg-amber-50/50 rounded-2xl border-2 border-amber-200 hover:border-amber-400 p-4 flex flex-col justify-between gap-3 transition hover:shadow-md">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-extrabold text-amber-900 bg-amber-200/80 px-2.5 py-0.5 rounded-full">第 ${dayObj.dayNum} 天</span>
+                <span class="text-xs tracking-wider">${starStr}</span>
+              </div>
+              <h4 class="font-game text-lg font-bold text-stone-800">${dayObj.title}</h4>
+              <p class="text-xs text-stone-600 leading-relaxed">${dayObj.subtitle}</p>
+              <div class="bg-white border border-amber-200/80 rounded-lg px-2.5 py-1.5 text-[11px] font-mono-key font-bold text-stone-700">
+                範例訂單：${sampleWords}
+              </div>
+            </div>
+
+            <div class="pt-2 border-t border-amber-200/60 space-y-2">
+              <div class="flex items-center justify-between text-xs font-bold">
+                <span class="text-emerald-700">目標：$${dayObj.goal}</span>
+                <span class="text-sky-700">⏱️ ${totalSec}秒</span>
+              </div>
+              <button onclick="startStage(${rest.id}, ${dayIdx})" class="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm py-2 rounded-xl shadow-sm transition">
+                開始營業 →
+              </button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    // ==================== 商店系統邏輯 ====================
+    function openShop() {
+      state.isPlaying = false;
+      clearInterval(state.timers.main);
+      clearInterval(state.timers.spawn);
+      clearInterval(state.timers.patience);
+
+      hideAllScreens();
+      document.getElementById("screen-shop").classList.remove("hidden");
+      document.getElementById("header-stage-subtitle").textContent = "廚具與鍵盤造型商店";
+      renderShop();
+    }
+
+    function renderShop() {
+      document.getElementById("shop-bank").textContent = `$${state.totalBank}`;
+
+      const upGrid = document.getElementById("shop-upgrades-grid");
+      upGrid.innerHTML = UPGRADE_ITEMS.map(item => {
+        const curLv = state.upgrades[item.id] || 0;
+        const isMax = curLv >= item.maxLevel;
+        const nextCost = isMax ? 0 : item.costs[curLv];
+        const canAfford = !isMax && state.totalBank >= nextCost;
+
+        return `
+          <div class="bg-white rounded-2xl border-2 ${isMax ? 'border-emerald-300 bg-emerald-50/30' : 'border-amber-200'} p-4 flex flex-col justify-between gap-3 shadow-sm">
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-3xl">${item.icon}</span>
+                <span class="text-xs font-bold px-2 py-0.5 rounded-full ${isMax ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}">
+                  Lv.${curLv} / ${item.maxLevel}
+                </span>
+              </div>
+              <h4 class="font-game text-lg font-bold text-stone-800">${item.name}</h4>
+              <p class="text-xs text-stone-500 mt-0.5">${item.desc}</p>
+              <div class="mt-2 text-xs font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-lg inline-block">
+                目前效果：${item.effectText(curLv)}
+              </div>
+            </div>
+
+            <button
+              onclick="buyUpgrade('${item.id}')"
+              ${isMax || !canAfford ? 'disabled' : ''}
+              class="w-full py-2 rounded-xl font-bold text-xs transition ${
+                isMax
+                  ? 'bg-emerald-100 text-emerald-700 cursor-default'
+                  : canAfford
+                    ? 'bg-amber-500 hover:bg-amber-600 text-white shadow-sm cursor-pointer'
+                    : 'bg-stone-200 text-stone-400 cursor-not-allowed'
+              }"
+            >
+              ${isMax ? '✅ 已達最高等級' : `升級花費 $${nextCost}`}
+            </button>
+          </div>
+        `;
+      }).join("");
+
+      const skinGrid = document.getElementById("shop-skins-grid");
+      skinGrid.innerHTML = KEYBOARD_SKINS.map(skin => {
+        const owned = state.ownedSkins.includes(skin.id);
+        const isActive = state.activeSkin === skin.id;
+        const canAfford = !owned && state.totalBank >= skin.price;
+
+        return `
+          <div class="bg-white rounded-2xl border-2 ${isActive ? 'border-amber-500 ring-2 ring-amber-300' : 'border-stone-200'} p-3.5 flex flex-col justify-between gap-3 shadow-sm">
+            <div>
+              <div class="h-12 rounded-xl ${skin.previewBg} border border-black/10 mb-2.5 flex items-center justify-center gap-1 font-mono-key font-bold text-xs">
+                <span class="px-2 py-1 rounded bg-white/80 text-stone-800 shadow-sm">A</span>
+                <span class="px-2 py-1 rounded bg-white/80 text-stone-800 shadow-sm">S</span>
+                <span class="px-2 py-1 rounded bg-white/80 text-stone-800 shadow-sm">D</span>
+                <span class="px-2 py-1 rounded bg-white/80 text-stone-800 shadow-sm">F</span>
+              </div>
+              <h4 class="font-bold text-sm text-stone-800">${skin.name}</h4>
+            </div>
+
+            <button
+              onclick="handleSkinAction('${skin.id}')"
+              ${!owned && !canAfford ? 'disabled' : ''}
+              class="w-full py-2 rounded-xl font-bold text-xs transition ${
+                isActive
+                  ? 'bg-emerald-600 text-white cursor-default'
+                  : owned
+                    ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 cursor-pointer'
+                    : canAfford
+                      ? 'bg-orange-500 hover:bg-orange-600 text-white shadow-sm cursor-pointer'
+                      : 'bg-stone-200 text-stone-400 cursor-not-allowed'
+              }"
+            >
+              ${isActive ? '✨ 使用中' : owned ? '套用此鍵盤' : `購買 $${skin.price}`}
+            </button>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function buyUpgrade(id) {
+      const item = UPGRADE_ITEMS.find(u => u.id === id);
+      const curLv = state.upgrades[id] || 0;
+      if (!item || curLv >= item.maxLevel) return;
+      const cost = item.costs[curLv];
+      if (state.totalBank < cost) return;
+
+      state.totalBank -= cost;
+      state.upgrades[id] = curLv + 1;
+      saveProgress();
+      playBuySound();
+      renderShop();
+    }
+
+    function handleSkinAction(skinId) {
+      const skin = KEYBOARD_SKINS.find(s => s.id === skinId);
+      if (!skin) return;
+
+      if (state.ownedSkins.includes(skinId)) {
+        state.activeSkin = skinId;
+        saveProgress();
+        buildVirtualKeyboard();
+        playTypeSound(12);
+        renderShop();
+      } else if (state.totalBank >= skin.price) {
+        state.totalBank -= skin.price;
+        state.ownedSkins.push(skinId);
+        state.activeSkin = skinId;
+        saveProgress();
+        buildVirtualKeyboard();
+        playBuySound();
+        renderShop();
+      }
+    }
+
+    // ==================== 開始關卡與核心出餐迴圈 ====================
+    function startStage(restIdx, dayIdx) {
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const rest = RESTAURANTS[restIdx];
+      const dayObj = rest.days[dayIdx];
+      const totalSec = dayObj.duration + getExtraDuration();
+
+      state.currentRestIdx = restIdx;
+      state.currentDayIdx = dayIdx;
+      state.currentStage = dayObj;
+      state.isPlaying = true;
+      state.actualDuration = totalSec;
+      state.timeLeft = totalSec;
+      state.money = 0;
+      state.penaltyTotal = 0;
+      state.combo = 0;
+      state.maxCombo = 0;
+      state.correctKeys = 0;
+      state.wrongKeys = 0;
+      state.slots = [null, null, null];
+      state.lockedSlotIndex = null;
+
+      buildVirtualKeyboard();
+
+      hideAllScreens();
+      document.getElementById("screen-game").classList.remove("hidden");
+      document.getElementById("hud-bar").classList.remove("hidden");
+      document.getElementById("header-stage-subtitle").textContent = `${rest.title} · ${dayObj.title}`;
+      document.getElementById("stage-goal-text").textContent = `目標營業額：$${dayObj.goal}`;
+
+      const penalty = getMistakePenalty();
+      document.getElementById("hud-penalty-hint").textContent = penalty > 0 ? `打錯賠款：-$${penalty}` : `手套防護：打錯免賠款`;
+
+      updateHUD();
+      resetKitchenCounter();
+      spawnCustomer();
+      setTimeout(() => { if (state.isPlaying) spawnCustomer(); }, 950);
+      renderCustomerSlots(true);
+
+      clearInterval(state.timers.main);
+      clearInterval(state.timers.spawn);
+      clearInterval(state.timers.patience);
+
+      state.timers.main = setInterval(() => {
+        state.timeLeft--;
+        updateHUD();
+        if (state.timeLeft <= 0) {
+          endStage();
+        }
+      }, 1000);
+
+      state.timers.spawn = setInterval(() => {
+        spawnCustomer();
+      }, dayObj.spawnInterval);
+
+      state.timers.patience = setInterval(() => {
+        let structureChanged = false;
+        state.slots.forEach((cust, idx) => {
+          if (!cust) return;
+          cust.patienceLeft -= 0.1;
+
+          if (cust.patienceLeft <= 0) {
+            state.slots[idx] = null;
+            if (state.lockedSlotIndex === idx) {
+              state.lockedSlotIndex = null;
+              resetKitchenCounter();
+            }
+            state.combo = 0;
+            playErrorSound();
+            updateHUD();
+            structureChanged = true;
+          } else {
+            updateSlotPatienceUI(idx, cust);
+          }
+        });
+
+        if (structureChanged) {
+          renderCustomerSlots(false);
+          updateKeyboardHighlights();
+        }
+      }, 100);
+    }
+
+    function spawnCustomer() {
+      if (!state.isPlaying) return;
+      const emptyIndices = state.slots
+        .map((val, idx) => (val === null ? idx : -1))
+        .filter(idx => idx !== -1);
+
+      if (emptyIndices.length === 0) return;
+
+      const slotIdx = emptyIndices[Math.floor(Math.random() * emptyIndices.length)];
+      const st = state.currentStage;
+
+      const activeFirstLetters = state.slots
+        .filter(c => c !== null)
+        .map(c => c.dish.word[0]);
+
+      let candidates = st.menu.filter(m => !activeFirstLetters.includes(m.word[0]));
+      if (candidates.length === 0) candidates = st.menu;
+
+      const baseDish = candidates[Math.floor(Math.random() * candidates.length)];
+      const boostedPrice = Math.round(baseDish.price * getPriceMultiplier());
+      const boostedPatience = st.patienceSec * getPatienceMultiplier();
+      const avatar = CUSTOMERS[Math.floor(Math.random() * CUSTOMERS.length)];
+
+      state.slots[slotIdx] = {
+        uid: Date.now() + Math.random(),
+        avatar,
+        dish: { ...baseDish, finalPrice: boostedPrice },
+        typedIndex: 0,
+        maxPatience: boostedPatience,
+        patienceLeft: boostedPatience,
+        isUrgent: false
+      };
+
+      renderCustomerSlots(false, slotIdx);
+      updateKeyboardHighlights();
+    }
+
+    function renderCustomerSlots(isInitial = false, newlySpawnedIdx = -1) {
+      const container = document.getElementById("customer-slots");
+      container.innerHTML = state.slots.map((cust, idx) => {
+        if (!cust) {
+          return `
+            <div id="slot-card-${idx}" class="border-2 border-dashed border-amber-200/80 rounded-2xl p-4 flex flex-col items-center justify-center text-stone-400 bg-white/40 min-h-[156px]">
+              <span class="text-2xl mb-1 opacity-50">🪑</span>
+              <span class="text-xs font-medium">空桌位等待客人...</span>
+            </div>
+          `;
+        }
+
+        const isLocked = state.lockedSlotIndex === idx;
+        const pct = Math.max(0, (cust.patienceLeft / cust.maxPatience) * 100);
+        const isUrgent = pct <= 30;
+        cust.isUrgent = isUrgent;
+
+        const barColor = pct > 55 ? "bg-emerald-500" : pct > 30 ? "bg-amber-500" : "bg-red-500";
+        const popAnimClass = (isInitial || idx === newlySpawnedIdx) ? "animate-pop-in" : "";
+
+        let cardStateClass = "border-stone-200 bg-white shadow-sm";
+        if (isUrgent) {
+          cardStateClass = "urgent-customer-card";
+        } else if (isLocked) {
+          cardStateClass = "border-amber-500 bg-amber-50/70 shadow-md ring-2 ring-amber-400/50";
+        }
+
+        // 單字母關卡把字母顯示得更大更清楚
+        const wordSizeClass = cust.dish.word.length === 1 ? "text-3xl" : "text-2xl";
+
+        return `
+          <div id="slot-card-${idx}" onclick="selectSlot(${idx})" class="cursor-pointer rounded-2xl border-2 p-3.5 transition-colors duration-200 flex flex-col justify-between relative ${cardStateClass} ${popAnimClass}">
+            <span id="urgent-badge-${idx}" class="${isUrgent ? '' : 'hidden'} absolute -top-2.5 right-3 bg-red-600 text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow">
+              🔥 快來不及了！
+            </span>
+            <span id="locked-badge-${idx}" class="${(isLocked && !isUrgent) ? '' : 'hidden'} absolute -top-2.5 right-3 bg-amber-500 text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow">
+              🔥 料理製作中
+            </span>
+
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <span class="text-3xl bg-amber-100/80 w-11 h-11 rounded-xl flex items-center justify-center">${cust.avatar}</span>
+                <div>
+                  <div class="text-xs font-bold text-stone-700">${cust.dish.name}</div>
+                  <div class="text-xs text-emerald-600 font-bold">+$${cust.dish.finalPrice}</div>
+                </div>
+              </div>
+              <div class="text-xl">${cust.dish.icons[cust.dish.icons.length - 1]}</div>
+            </div>
+
+            <div id="slot-word-${idx}" class="my-2.5 bg-stone-100/90 border border-stone-200 rounded-xl py-2 px-3 text-center tracking-widest ${wordSizeClass} font-mono-key font-extrabold uppercase">
+              ${buildWordHTML(cust, isLocked)}
+            </div>
+
+            <div class="w-full bg-stone-200 h-2 rounded-full overflow-hidden">
+              <div id="patience-bar-${idx}" class="h-full transition-all duration-100 ${barColor}" style="width: ${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function buildWordHTML(cust, isLocked) {
+      const word = cust.dish.word;
+      let html = "";
+      for (let i = 0; i < word.length; i++) {
+        const ch = word[i];
+        if (i < cust.typedIndex) {
+          html += `<span class="text-emerald-600">${ch}</span>`;
+        } else if (i === cust.typedIndex) {
+          html += `<span class="${isLocked ? 'bg-amber-400 text-stone-900 px-1 rounded underline decoration-2' : 'text-stone-800 underline decoration-amber-500 decoration-2'}">${ch}</span>`;
+        } else {
+          html += `<span class="text-stone-400">${ch}</span>`;
+        }
+      }
+      return html;
+    }
+
+    function updateSlotWordDisplay(idx) {
+      const cust = state.slots[idx];
+      const wordEl = document.getElementById(`slot-word-${idx}`);
+      if (cust && wordEl) {
+        const isLocked = state.lockedSlotIndex === idx;
+        wordEl.innerHTML = buildWordHTML(cust, isLocked);
+      }
+    }
+
+    function updateSlotPatienceUI(idx, cust) {
+      const pct = Math.max(0, (cust.patienceLeft / cust.maxPatience) * 100);
+      const bar = document.getElementById(`patience-bar-${idx}`);
+      const card = document.getElementById(`slot-card-${idx}`);
+      const urgentBadge = document.getElementById(`urgent-badge-${idx}`);
+      const lockedBadge = document.getElementById(`locked-badge-${idx}`);
+
+      if (bar) {
+        bar.style.width = `${pct}%`;
+        bar.className = `h-full transition-all duration-100 ${pct > 55 ? "bg-emerald-500" : pct > 30 ? "bg-amber-500" : "bg-red-500"}`;
+      }
+
+      const nowUrgent = pct <= 30;
+      if (nowUrgent && !cust.isUrgent) {
+        cust.isUrgent = true;
+        playUrgentBeep();
+        if (card) {
+          card.classList.remove("border-stone-200", "bg-white", "border-amber-500", "bg-amber-50/70", "ring-2", "ring-amber-400/50");
+          card.classList.add("urgent-customer-card");
+        }
+        if (urgentBadge) urgentBadge.classList.remove("hidden");
+        if (lockedBadge) lockedBadge.classList.add("hidden");
+      }
+    }
+
+    function selectSlot(idx) {
+      if (!state.isPlaying || !state.slots[idx]) return;
+      state.lockedSlotIndex = idx;
+      renderCustomerSlots(false);
+      updatePlateDisplay();
+      updateKeyboardHighlights();
+    }
+
+    // ==================== 鍵盤輸入與打錯扣分機制 ====================
+    function handleGlobalKeyDown(e) {
+      if (!document.getElementById("screen-cleanup").classList.contains("hidden")) {
+        handleCleanupKey(e.key.toLowerCase());
+        return;
+      }
+
+      if (!state.isPlaying) return;
+
+      if (e.key === "Escape") {
+        state.lockedSlotIndex = null;
+        renderCustomerSlots(false);
+        resetKitchenCounter();
+        updateKeyboardHighlights();
+        return;
+      }
+
+      const key = e.key.toLowerCase();
+      if (!/^[a-z]$/.test(key)) return;
+      e.preventDefault();
+
+      if (state.lockedSlotIndex === null || !state.slots[state.lockedSlotIndex]) {
+        let matchedIdx = -1;
+        let lowestPatienceRatio = 2;
+
+        state.slots.forEach((cust, idx) => {
+          if (cust && cust.dish.word[0] === key) {
+            const ratio = cust.patienceLeft / cust.maxPatience;
+            if (ratio < lowestPatienceRatio) {
+              lowestPatienceRatio = ratio;
+              matchedIdx = idx;
+            }
+          }
+        });
+
+        if (matchedIdx !== -1) {
+          state.lockedSlotIndex = matchedIdx;
+          renderCustomerSlots(false);
+          processCorrectKey(key);
+        } else {
+          processWrongKey(key, null);
+        }
+        return;
+      }
+
+      const targetCust = state.slots[state.lockedSlotIndex];
+      const expectedChar = targetCust.dish.word[targetCust.typedIndex];
+
+      if (key === expectedChar) {
+        processCorrectKey(key);
+      } else {
+        processWrongKey(key, expectedChar);
+      }
+    }
+
+    function processCorrectKey(key) {
+      const idx = state.lockedSlotIndex;
+      const cust = state.slots[idx];
+      cust.typedIndex++;
+      state.correctKeys++;
+      state.combo++;
+      if (state.combo > state.maxCombo) state.maxCombo = state.combo;
+
+      flashVirtualKey(key, "pressed-ok");
+      playTypeSound(state.combo);
+      updateHUD();
+      updatePlateDisplay();
+
+      if (cust.typedIndex >= cust.dish.word.length) {
+        completeOrder(idx);
+      } else {
+        updateSlotWordDisplay(idx);
+        updateKeyboardHighlights();
+      }
+    }
+
+    function processWrongKey(pressedKey, expectedChar) {
+      state.wrongKeys++;
+      state.combo = 0;
+
+      const recordKey = expectedChar || pressedKey;
+      state.weakKeys[recordKey] = (state.weakKeys[recordKey] || 0) + 1;
+      saveProgress();
+
+      const penalty = getMistakePenalty();
+      const actualDeduct = Math.min(state.money, penalty);
+      if (actualDeduct > 0) {
+        state.money -= actualDeduct;
+        state.penaltyTotal += actualDeduct;
+        showMoneyDelta(`-$${actualDeduct}`, "bg-rose-600 text-white");
+      }
+
+      flashVirtualKey(pressedKey, "pressed-err");
+      playErrorSound();
+      updateHUD();
+
+      const penaltyNote = actualDeduct > 0 ? `（食材燒焦賠款 -$${actualDeduct}）` : "";
+      const instr = document.getElementById("kitchen-instruction");
+      instr.innerHTML = expectedChar
+        ? `<span class="text-rose-600">按錯囉！請按 <strong class="font-mono-key uppercase underline text-lg">${expectedChar}</strong> 繼續製作 ${penaltyNote}</span>`
+        : `<span class="text-rose-600">目前沒有以 <strong class="font-mono-key uppercase">${pressedKey}</strong> 開頭的訂單！${penaltyNote}</span>`;
+    }
+
+    function showMoneyDelta(text, colorClass) {
+      const el = document.getElementById("money-delta-toast");
+      el.textContent = text;
+      el.className = `absolute -bottom-5 left-1/2 -translate-x-1/2 text-[11px] font-extrabold whitespace-nowrap px-1.5 py-0.5 rounded shadow-sm ${colorClass}`;
+      el.classList.remove("hidden");
+      clearTimeout(el._hideTimer);
+      el._hideTimer = setTimeout(() => el.classList.add("hidden"), 900);
+    }
+
+    function completeOrder(slotIdx) {
+      const cust = state.slots[slotIdx];
+      const isFever = state.combo >= getFeverThreshold();
+      const speedBonus = Math.round((cust.patienceLeft / cust.maxPatience) * 18);
+      const earned = (cust.dish.finalPrice + speedBonus) * (isFever ? 2 : 1);
+
+      state.money += earned;
+      showMoneyDelta(`+$${earned}`, "bg-emerald-600 text-white");
+      playServeSound();
+
+      const plate = document.getElementById("plate-display");
+      plate.innerHTML = `<span class="text-sm font-bold text-emerald-700 animate-food">✨ 「${cust.dish.name}」出餐成功！+$${earned}</span>`;
+      document.getElementById("kitchen-status-label").textContent = "出餐完成！";
+      document.getElementById("kitchen-instruction").textContent = "漂亮！請繼續接下一位客人的訂單！";
+
+      state.slots[slotIdx] = null;
+      state.lockedSlotIndex = null;
+
+      updateHUD();
+      renderCustomerSlots(false);
+      updateKeyboardHighlights();
+
+      setTimeout(() => {
+        if (state.isPlaying) spawnCustomer();
+      }, 550);
+    }
+
+    // ==================== UI 輔助更新 ====================
+    function updateHUD() {
+      document.getElementById("hud-money").textContent = `$${state.money}`;
+      const comboEl = document.getElementById("hud-combo");
+      const isFever = state.combo >= getFeverThreshold();
+      comboEl.innerHTML = `${state.combo} <span id="fever-badge" class="${isFever ? '' : 'hidden'} text-xs bg-red-500 text-white px-1.5 py-0.5 rounded-full ml-1">FEVER 2X</span>`;
+
+      const counter = document.getElementById("kitchen-counter");
+      if (isFever) {
+        counter.classList.add("fever-active");
+      } else {
+        counter.classList.remove("fever-active");
+      }
+
+      const timeEl = document.getElementById("hud-time");
+      timeEl.textContent = `${state.timeLeft}s`;
+      timeEl.className = `font-game font-bold text-lg ${state.timeLeft <= 10 ? 'text-red-600' : 'text-sky-800'}`;
+    }
+
+    function updatePlateDisplay() {
+      const cust = state.slots[state.lockedSlotIndex];
+      if (!cust) {
+        resetKitchenCounter();
+        return;
+      }
+
+      document.getElementById("kitchen-status-label").textContent = `正在製作：${cust.dish.name}`;
+      const nextChar = cust.dish.word[cust.typedIndex];
+      document.getElementById("kitchen-instruction").innerHTML = `請敲擊下一個字母：<span class="inline-block bg-amber-400 text-stone-900 font-mono-key font-extrabold px-2.5 py-0.5 rounded-lg uppercase text-lg mx-1">${nextChar}</span>`;
+
+      const icons = cust.dish.icons;
+      const progressRatio = cust.typedIndex / cust.dish.word.length;
+      const showCount = Math.max(1, Math.ceil(progressRatio * icons.length));
+
+      const plate = document.getElementById("plate-display");
+      plate.innerHTML = icons
+        .slice(0, showCount)
+        .map((ic, i) => `<span class="text-2xl ${i === showCount - 1 ? 'animate-food' : ''}">${ic}</span>`)
+        .join('<span class="text-stone-300 text-xs">➔</span>');
+    }
+
+    function resetKitchenCounter() {
+      document.getElementById("kitchen-status-label").textContent = "等待接單中...";
+      document.getElementById("kitchen-instruction").textContent = "請敲擊上方客人訂單的第一個字母開始製作！";
+      document.getElementById("plate-display").innerHTML = `<span class="text-xs text-stone-400 font-medium">🍽️ 空餐盤</span>`;
+    }
+
+    function updateKeyboardHighlights() {
+      document.querySelectorAll(".key-cap").forEach(el => el.classList.remove("active-target"));
+
+      let targetChars = [];
+      if (state.lockedSlotIndex !== null && state.slots[state.lockedSlotIndex]) {
+        const cust = state.slots[state.lockedSlotIndex];
+        targetChars.push(cust.dish.word[cust.typedIndex]);
+      } else {
+        state.slots.forEach(cust => {
+          if (cust) targetChars.push(cust.dish.word[0]);
+        });
+      }
+
+      targetChars.forEach(ch => {
+        const keyEl = document.getElementById(`vkey-${ch}`);
+        if (keyEl) keyEl.classList.add("active-target");
+      });
+
+      const hintEl = document.getElementById("finger-hint-badge");
+      if (targetChars.length === 1) {
+        const ch = targetChars[0];
+        for (const row of KEYBOARD_ROWS) {
+          const found = row.find(item => item.k === ch);
+          if (found) {
+            hintEl.textContent = `指法提示：用「${found.finger}」按 ${ch.toUpperCase()}`;
+            break;
+          }
+        }
+      } else {
+        hintEl.textContent = "提示：食指放於 F 與 J 定位鍵";
+      }
+    }
+
+    function flashVirtualKey(ch, cls) {
+      const el = document.getElementById(`vkey-${ch}`);
+      if (!el) return;
+      el.classList.add(cls);
+      setTimeout(() => el.classList.remove(cls), 130);
+    }
+
+    // ==================== 結算與打烊大掃除 ====================
+    function endStage() {
+      state.isPlaying = false;
+      clearInterval(state.timers.main);
+      clearInterval(state.timers.spawn);
+      clearInterval(state.timers.patience);
+
+      state.totalBank += state.money;
+
+      const st = state.currentStage;
+      const flatIdx = state.currentRestIdx * 4 + state.currentDayIdx;
+      const totalTyped = state.correctKeys + state.wrongKeys;
+      const acc = totalTyped > 0 ? Math.round((state.correctKeys / totalTyped) * 100) : 100;
+      const minutes = state.actualDuration / 60;
+      const wpm = Math.round((state.correctKeys / 5) / minutes);
+
+      let stars = 0;
+      if (state.money >= st.goal * 1.45) stars = 3;
+      else if (state.money >= st.goal) stars = 2;
+      else if (state.money >= st.goal * 0.5) stars = 1;
+
+      if (stars > state.stageStars[flatIdx]) {
+        state.stageStars[flatIdx] = stars;
+      }
+      saveProgress();
+
+      document.getElementById("summary-emoji").textContent = stars >= 2 ? "🏆" : stars === 1 ? "👏" : "💪";
+      document.getElementById("summary-title").textContent = stars >= 2 ? "大獲好評！營業額達標！" : "今日營業結束！";
+      document.getElementById("summary-subtitle").textContent = `目標營業額：$${st.goal}（最高連擊 ${state.maxCombo}）`;
+      document.getElementById("summary-stars").textContent = "⭐".repeat(stars) + "☆".repeat(3 - stars);
+      document.getElementById("sum-money").textContent = `$${state.money}`;
+      document.getElementById("sum-wpm").textContent = `${wpm} WPM`;
+      document.getElementById("sum-acc").textContent = `${acc}%`;
+
+      document.getElementById("sum-penalty-report").textContent =
+        state.penaltyTotal > 0
+          ? `⚠️ 本場因按錯字母共燒焦賠款了 $${state.penaltyTotal}（目前總資金：$${state.totalBank}）`
+          : `✨ 本場零燒焦賠款！目前總資金：$${state.totalBank}`;
+
+      const weakList = Object.entries(state.weakKeys)
+        .filter(([_, c]) => c > 0)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 4);
+
+      const weakBox = document.getElementById("sum-weak-box");
+      const cleanupBtn = document.getElementById("btn-sum-cleanup");
+      if (weakList.length > 0) {
+        weakBox.innerHTML = `🔍 廚房檢測：你最常手滑的按鍵是 <strong>${weakList.map(([k]) => k.toUpperCase()).join("、")}</strong>，打烊後順手把油漬擦乾淨吧！`;
+        cleanupBtn.classList.remove("hidden");
+      } else {
+        weakBox.innerHTML = `✨ 零失誤完美主廚！今天廚房一塵不染！`;
+        cleanupBtn.classList.add("hidden");
+      }
+
+      document.getElementById("modal-summary").classList.remove("hidden");
+    }
+
+    let cleanupTargets = [];
+    function startCleanupMode() {
+      hideAllScreens();
+      document.getElementById("screen-cleanup").classList.remove("hidden");
+
+      const weakSorted = Object.entries(state.weakKeys)
+        .filter(([_, c]) => c > 0)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 6);
+
+      cleanupTargets = weakSorted.map(([k]) => ({
+        key: k,
+        hitsLeft: 3
+      }));
+
+      renderCleanupGrid();
+    }
+
+    function renderCleanupGrid() {
+      const grid = document.getElementById("cleanup-stains-grid");
+      if (cleanupTargets.every(t => t.hitsLeft <= 0)) {
+        grid.innerHTML = `
+          <div class="col-span-full py-6 space-y-2 animate-pop-in">
+            <div class="text-4xl">✨🧽✨</div>
+            <div class="font-game text-xl font-bold text-emerald-700">所有油漬都刷乾淨了！獲得清潔獎金 +$100！</div>
+          </div>
+        `;
+        state.totalBank += 100;
+        state.weakKeys = {};
+        saveProgress();
+        playServeSound();
+        return;
+      }
+
+      grid.innerHTML = cleanupTargets.map(t => {
+        const cleaned = t.hitsLeft <= 0;
+        return `
+          <div class="rounded-2xl border-2 p-4 transition-all ${cleaned ? 'bg-emerald-50 border-emerald-300 opacity-60' : 'bg-amber-900/10 border-amber-700/40 shadow-sm'}">
+            <div class="text-2xl mb-1">${cleaned ? '✨' : '🛢️'}</div>
+            <div class="font-mono-key text-3xl font-extrabold uppercase ${cleaned ? 'text-emerald-600' : 'text-stone-800'}">${t.key}</div>
+            <div class="text-xs font-bold mt-1 ${cleaned ? 'text-emerald-600' : 'text-rose-700'}">
+              ${cleaned ? '已擦亮！' : `還需敲擊 ${t.hitsLeft} 次`}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function handleCleanupKey(key) {
+      const target = cleanupTargets.find(t => t.key === key && t.hitsLeft > 0);
+      if (target) {
+        target.hitsLeft--;
+        playTypeSound(10);
+        renderCleanupGrid();
+      } else if (/^[a-z]$/.test(key)) {
+        playErrorSound();
+      }
+    }
+
+    function returnToMenu() {
+      state.isPlaying = false;
+      clearInterval(state.timers.main);
+      clearInterval(state.timers.spawn);
+      clearInterval(state.timers.patience);
+
+      hideAllScreens();
+      document.getElementById("screen-menu").classList.remove("hidden");
+      document.getElementById("header-stage-subtitle").textContent = "選擇分店與營業日關卡";
+      renderMenu();
+    }
+
+    init();
+  </script>
+</body>
+</html>
